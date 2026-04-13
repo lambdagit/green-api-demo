@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Green-API Demo</title>
+    <style>
+        :root {
+            --green-primary: #00a884;
+            --green-dark: #008f6f;
+            --bg-light: #f0f2f5;
+            --border-color: #d1d7db;
+            --text-main: #3b4a54;
+            --error-color: #ea0038;
+        }
+
+        body {
+            font-family: Segoe UI, Tahoma, sans-serif;
+            background-color: var(--bg-light);
+            margin: 0;
+            padding: 20px;
+            color: var(--text-main);
+        }
+
+        .container {
+            display: flex;
+            gap: 25px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .controls { flex: 0 0 380px; display: flex; flex-direction: column; gap: 15px; }
+        
+        .card {
+            background: white;
+            padding: 18px;
+            border-radius: 8px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .input-group { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+
+        input, textarea {
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            outline: none;
+            font-size: 14px;
+        }
+
+        input:focus { border-color: var(--green-primary); }
+
+        input.is-invalid { border-color: var(--error-color) !important; animation: shake 0.2s ease-in-out 0s 2; }
+		
+		textarea.is-invalid {
+            border-color: var(--error-color) !important;
+            background-color: #fff8f8;
+        }
+
+        .error-hint {
+            color: var(--error-color);
+            font-size: 11px;
+            margin-top: 4px;
+            display: none;
+        }
+
+        button {
+            background-color: var(--green-primary);
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            width: 100%;
+            margin-bottom: 8px;
+        }
+
+        button:hover { background-color: var(--green-dark); }
+
+        .response-section { flex: 1; display: flex; flex-direction: column; }
+
+        #responseLog {
+            flex: 1;
+            background: white;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            min-height: 500px;
+            font-family: monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+            overflow-y: auto;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+
+        @media (max-width: 768px) {
+            .container { flex-direction: column; }
+            .controls { flex: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls">
+        <div class="card">
+            <div class="input-group">
+                <input type="text" id="idInstance" placeholder="idInstance">
+                <input type="password" id="apiToken" placeholder="ApiTokenInstance">
+            </div>
+            <button onclick="handleAction('getSettings')">getSettings</button>
+            <button onclick="handleAction('getStateInstance')">getStateInstance</button>
+        </div>
+
+        <div class="card">
+            <div class="input-group">
+                <input type="text" id="chatIdMsg" placeholder="Номер контакта">
+                <textarea id="messageText" placeholder="Сообщение..." rows="3"></textarea>
+				<span class="error-hint" id="err-messageText">Введите текст сообщения</span>
+            </div>
+            <button onclick="handleAction('sendMessage')">sendMessage</button>
+        </div>
+
+        <div class="card">
+            <div class="input-group">
+                <input type="text" id="chatIdFile" placeholder="Номер контакта">
+                <input type="text" id="fileUrl" placeholder="Ссылка на файл">
+            </div>
+            <button onclick="handleAction('sendFileByUrl')">sendFileByUrl</button>
+        </div>
+    </div>
+
+    <div class="response-section">
+        <div style="margin-bottom: 10px; font-weight: bold;">Ответ:</div>
+        <div id="responseLog"></div>
+    </div>
+</div>
+
+<script>
+    const API_HOST = 'https://4100.api.green-api.com';
+
+    window.onload = () => {
+        document.getElementById('idInstance').value = localStorage.getItem('gs_idInstance') || '';
+        document.getElementById('chatIdMsg').value = localStorage.getItem('gs_chatId') || '';
+        document.getElementById('chatIdFile').value = localStorage.getItem('gs_chatId') || '';
+    };
+
+    function savePersistData() {
+        localStorage.setItem('gs_idInstance', document.getElementById('idInstance').value.trim());
+        const phone = document.getElementById('chatIdMsg').value.trim() || document.getElementById('chatIdFile').value.trim();
+        if (phone) localStorage.setItem('gs_chatId', phone);
+    }
+
+    function printLog(data) {
+        document.getElementById('responseLog').textContent = JSON.stringify(data, null, 4);
+    }
+
+    function validate(ids) {
+        let valid = true;
+        ids.forEach(id => {
+            const el = document.getElementById(id);
+			const hint = document.getElementById(`err-${id}`);
+            if (!el.value.trim()) {
+                el.classList.add('is-invalid');
+				if (hint) {
+					hint.style.display = 'block';
+				} else {
+					setTimeout(() => el.classList.remove('is-invalid'), 500);
+				}
+                valid = false;
+            } else {
+				if (hint) {
+					el.classList.remove('is-invalid');
+					hint.style.display = 'none';
+				}
+			}
+        });
+        return valid;
+    }
+
+    async function handleAction(action) {
+        if (!validate(['idInstance', 'apiToken'])) return;
+        
+        savePersistData();
+        
+        const id = document.getElementById('idInstance').value.trim();
+        const token = document.getElementById('apiToken').value.trim();
+        const baseUrl = `${API_HOST}/waInstance${id}`;
+
+        try {
+            let res;
+            if (action === 'getSettings') {
+                res = await fetch(`${baseUrl}/getSettings/${token}`);
+            } 
+            else if (action === 'getStateInstance') {
+                res = await fetch(`${baseUrl}/getStateInstance/${token}`);
+            }
+            else if (action === 'sendMessage') {
+                if (!validate(['chatIdMsg', 'messageText'])) return;
+                res = await fetch(`${baseUrl}/sendMessage/${token}`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        chatId: `${document.getElementById('chatIdMsg').value.trim()}@c.us`,
+                        message: document.getElementById('messageText').value.trim()
+                    })
+                });
+                if (res.ok) document.getElementById('messageText').value = '';
+            }
+            else if (action === 'sendFileByUrl') {
+                if (!validate(['chatIdFile', 'fileUrl'])) return;
+                const url = document.getElementById('fileUrl').value.trim();
+                res = await fetch(`${baseUrl}/sendFileByUrl/${token}`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        chatId: `${document.getElementById('chatIdFile').value.trim()}@c.us`,
+                        urlFile: url,
+                        fileName: url.split('/').pop().split('?').shift() || 'file'
+                    })
+                });
+                if (res.ok) document.getElementById('fileUrl').value = '';
+            }
+
+            const data = await res.json();
+            printLog(data);
+        } catch (e) {
+			console.error(e);
+            printLog({ error: "Ошибка запроса", details: error.message });
+        }
+    }
+</script>
+</body>
+</html>
